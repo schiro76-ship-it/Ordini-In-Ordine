@@ -1839,7 +1839,7 @@ firebase.initializeApp(firebaseConfig);
 const db=firebase.firestore();
 const storage=firebase.storage();
 const DOC_ID='macelleria-schirinzi';
-const APP_VERSION='2.34.1';
+const APP_VERSION='2.34.2';
 {const v=document.getElementById('app-version-val');if(v)v.textContent=APP_VERSION;}
 let arts=[],ords=[],unitaMisura=[],cats=[],nextNum=1;let _dataLoaded=false;let _deletedIds=new Set();
 // Archivio mensile degli ordini ritirati (dati/{uid}/archivio/{AAAA-MM}), scritto SOLO dalla Cloud
@@ -5659,7 +5659,29 @@ function openModal(id){
     else{el.setAttribute('tabindex','-1');el.focus();}
   },0);
 }
+// 2.34.2: come in Nuovo ordine, Modifica ordine non si chiude se una riga è senza quantità o senza
+// unità di misura (stessi toast, stesso ordine dei controlli; con lo stesso articolo su più righe dice
+// quale). Vale per Chiudi, Esc, tocco fuori e Invio. Non per gli ordini ritirati: lì i campi sono
+// disabilitati e la riga non si potrebbe correggere.
+function _detRigaIncompleta(){
+  const o=ords.find(x=>x.id===detCalOid);if(!o||!o.items||o.stato==='ritirato')return false;
+  for(var i=0;i<o.items.length;i++){const it=o.items[i];const a=arts.find(x=>x.id===it.artId);if(!a)continue;
+    const _stessi=o.items.filter(x=>x.artId===it.artId);const _rigaN=_stessi.length>1?' (riga '+(_stessi.indexOf(it)+1)+' di '+_stessi.length+')':'';
+    if(!it.qty||parseQty(it.qty)<=0){toast('Inserisci la quantità per "'+a.nome+'"'+_rigaN+'!','err');return true;}
+    if(!it.um){toast('Scegli l\'unità di misura per "'+a.nome+'"'+_rigaN+'!','err');return true;}}
+  return false;
+}
+// 2.34.2: Esc chiude Modifica ordine (con gli stessi controlli), solo se sopra non c'è un'altra finestra aperta.
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  const md=document.getElementById('modal-det');
+  if(!md||!md.classList.contains('open'))return;
+  if(Array.from(document.querySelectorAll('.ov.open')).some(function(x){return x!==md;}))return;
+  e.preventDefault();
+  closeModal('modal-det');
+});
 function closeModal(id){
+  if(id==='modal-det'&&_detRigaIncompleta())return;
   if(id==='modal-det'){
     _flushDetCalToast();
     ords.forEach(o=>{if(!o.items||!o.items.length)return;const tuttiDone=o.items.every(it=>it.done);if(tuttiDone&&o.stato==='evadere')o.stato='completato';if(!tuttiDone&&o.stato==='completato')o.stato='evadere';});
